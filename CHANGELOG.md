@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.3.25] - 2026-12-14
+
 ### 变更
 - **实例 token 持久化**：生产 token 不再每次启动重生成，改为
   `~/.repogy/instance-token`（0600）复用；同时写出
@@ -21,6 +23,12 @@
 - **Repogy 重命名**：产品名、包名、GitHub 仓库、本地目录、数据目录、桌面 App 与
   launchd 标签统一改为 Repogy/`repogy`；保留 `PR_HELPER_GIT_*` / `GIT2_*` 环境变量、
   旧 cookie/header、旧 localStorage 键和 `~/.pr-helper-git` 数据目录的兼容迁移。
+- **桌面端接管自动化调度**：桌面壳启动内嵌服务时设置 `REPOGY_AUTOMATION=1`。
+  launchd 服务退役后桌面 App 是唯一常驻实例，Flows 的 drain / reconcile 由它
+  负责，不再出现「看板数据停在某一天」。
+- **Dashboard / Flows 与本地仓库对齐**：移除已删除并归档的
+  `agent-world-landing`，加入 `nudge`；同步归档其失效流程并按同一模板
+  （dev→main、Standard PR 规则、服务端自动建/合）创建 `nudge` 流程。
 
 ## [0.3.24] - 2026-12-01
 

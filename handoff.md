@@ -372,6 +372,21 @@ GraphQL 的 `mergeable` 是 `MERGEABLE / CONFLICTING / UNKNOWN` 枚举，代码�
 永远不成立。改为捕获即将占用的序号（`current + 1`），并用 18777
 浏览器实测：切换仓库完成后 `.loading-bar` 数量为 0。
 
+## Release 0.3.25 (2026-12-14)
+
+范围：Repogy 改名后的第一次正式发布，并把 Agent 入口与桌面运行时收口。
+包含产品/包名/GitHub 仓库/数据目录/桌面 bundle 统一为 Repogy（保留旧名兼容
+迁移）、实例 token 持久化与 `runtime.json` 发现文件、只读 CLI
+（`bin/repogy.mjs`）、MCP stdio 适配层（6 个只读工具）、桌面端 Phone Access
+与 `/m` 手机只读入口；本次补上桌面壳 `REPOGY_AUTOMATION=1`，让桌面 App 接管
+Flows 的 drain / reconcile；Dashboard 与 Flows 移除已删的
+`agent-world-landing`、加入 `nudge`。
+
+验证：`npm run lint`、`npm run typecheck:server`、`npm test`（80 files /
+1271 tests）、`npm run build`、`npm run e2e`（162/162）、
+`desktop:native-test`、`BUNDLE_NODE=1 desktop:dist`、
+`BUNDLE_NODE=1 desktop:smoke` 与 `SHA256SUMS` 校验全部通过。
+
 ## Release 0.3.24 (2026-12-01)
 
 范围：启动与网络收敛、发布链路补课。Flows 启动后台预热配置探测缓存，
