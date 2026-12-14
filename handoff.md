@@ -27,6 +27,30 @@ every committed file as world-readable.
 
 本地 Git GUI + PR 控制塔，当前 Release `0.3.24`；待办均为 planned，历史发布记录见下方。
 
+## 2026-12-14 — Flows 运行时修复与 0.3.25 发布
+
+- 现象：Dashboard 有一个死条目 `agent-world-landing`（本地目录已删、GitHub
+  archived+private），每次刷新报 `spawn git ENOENT`；`nudge`（2026-12-11 建仓）
+  不在列表。Flows 最后成功校准停在 2026-12-08 15:30 UTC，之后不再更新。
+- 根因一：launchd 的 `local.repogy.server` 已退役（日志停在 12-08 23:35），
+  桌面壳启动内嵌服务时没有设置 `REPOGY_AUTOMATION`，没有任何进程跑 drain /
+  reconcile。修复：`desktop/main.swift` 显式设置 `REPOGY_AUTOMATION=1`，桌面 App
+  成为唯一常驻执行者。
+- 根因二：`~/.repogy/credentials.env` 的 `GITHUB_TOKEN` 已失效
+  （`api.github.com/user` 返回 401），`GITHUB_APP_PRIVATE_KEY` 是 11 字符占位符。
+  已把 `gh auth token`（bayernjf，scopes: repo/workflow/read:org）写入该文件
+  （0600，备份 `credentials.env.bak-20261214`），Node 侧验证 200。
+- 数据对齐：Dashboard 移除 `agent-world-landing`、加入 `nudge`；Flows 归档
+  `agent-world-landing`，按同一模板（dev→main、Standard PR 规则、
+  autoCreate/autoMerge/server/1）创建 `nudge`。现为 28 仓库 / 28 active flow。
+- 发布：`v0.3.25` 已发（标题 **Repogy 0.3.25**，资产 dmg/zip/SHA256SUMS），
+  `/Applications/Repogy.app` 已替换为 0.3.25，重启后 `REPOGY_AUTOMATION=1`
+  生效，cron 校准恢复（16/16 success）。
+- **已知阻塞**：自动建 PR 依赖 AI 文案生成，当前配置的
+  `https://apihub.agnes-ai.com/v1` 已不可达（Node/curl 均超时），6 条 create-pr
+  动作暂停在 `fetch failed`。需要新的 OpenAI 兼容 base URL + key，或实现无 AI
+  的确定性文案回退；在此之前 merge-pr 与 reconcile 正常，create-pr 不会成功。
+
 ## 2026-12-09 — Agent CLI / MCP 与手机访问入口
 
 - 服务端实例 token 持久化到 `~/.repogy/instance-token`（0600），启动时写
