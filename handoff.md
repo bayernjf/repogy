@@ -396,6 +396,15 @@ GraphQL 的 `mergeable` 是 `MERGEABLE / CONFLICTING / UNKNOWN` 枚举，代码�
 永远不成立。改为捕获即将占用的序号（`current + 1`），并用 18777
 浏览器实测：切换仓库完成后 `.loading-bar` 数量为 0。
 
+## Release 0.3.26 (2026-12-14)
+
+范围：桌面端代理继承。桌面壳在启动内嵌服务前读取 macOS 的 HTTPS 代理配置，
+仅在代理启用且端口可连接时注入 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` 与
+`NODE_USE_ENV_PROXY=1`。本机只能经 Clash（`127.0.0.1:7900`）访问
+`apihub.agnes-ai.com`，而 Node 的 `fetch` 默认不读系统代理，导致 0.3.25 里
+自动建 PR 全部暂停在 `fetch failed`。代理未启用或端口不通时保持直连，不影响
+本地回环与 GitHub 调用。
+
 ## Release 0.3.25 (2026-12-14)
 
 范围：Repogy 改名后的第一次正式发布，并把 Agent 入口与桌面运行时收口。

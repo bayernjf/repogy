@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [0.3.26] - 2026-12-14
+
+### 修复
+- **桌面端继承系统代理**：桌面壳启动内嵌服务时读取 macOS 的 HTTPS 代理配置，
+  在代理启用且端口可连接时注入 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` 与
+  `NODE_USE_ENV_PROXY=1`。Node 的 `fetch` 默认不读系统代理，此前 AI 网关
+  `apihub.agnes-ai.com` 在本机只能经代理访问，导致自动建 PR 全部暂停在
+  `fetch failed`。代理未启用或端口不通时保持直连，不影响本地与 GitHub 调用。
+
 ## [0.3.25] - 2026-12-14
 
 ### 变更

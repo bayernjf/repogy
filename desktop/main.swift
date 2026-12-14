@@ -144,6 +144,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // executor; without this the Flows projection would freeze whenever
         // the app is the only process serving the database.
         env["REPOGY_AUTOMATION"] = "1"
+        // The AI gateway is only reachable through the system HTTP proxy on
+        // this network, and Node's fetch ignores macOS proxy settings unless
+        // it is told to read the environment. Mirror the system proxy into the
+        // child only when it is enabled and actually accepting connections.
+        for (key, value) in systemProxyEnvironment() {
+            env[key] = value
+        }
         // Loopback is the safe default. Phone access is an explicit, persistent
         // opt-in because the token is the only credential on the LAN.
         if UserDefaults.standard.bool(forKey: phoneAccessDefaultsKey) {
@@ -813,6 +820,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             }
         }
         return candidates.first(where: { $0.0 == "en0" })?.1 ?? candidates.first?.1
+    }
+
+    /// Mirror the macOS HTTPS proxy into the server environment so Node's
+    /// `fetch` can reach hosts that are only routable through it. Returns an
+    /// empty map when no proxy is enabled or nothing is listening on it.
+    private func systemProxyEnvironment() -> [String: String] {
+        guard let output = runAndCapture("/usr/sbin/scutil", ["--proxy"]) else { return [:] }
+        var values: [String: String] = [:]
+        for line in output.split(separator: "\n") {
+            let parts = line.split(separator: ":", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            values[parts[0].trimmingCharacters(in: .whitespaces)] = parts[1]
+                .trimmingCharacters(in: .whitespaces)
+        }
+        guard values["HTTPSEnable"] == "1",
+              let host = values["HTTPSProxy"], !host.isEmpty,
+              let port = Int(values["HTTPSPort"] ?? ""), port > 0,
+              portAcceptsConnections(host: host, port: port)
+        else { return [:] }
+        let origin = "http://\(host):\(port)"
+        return [
+            "HTTP_PROXY": origin,
+            "HTTPS_PROXY": origin,
+            "NO_PROXY": "localhost,127.0.0.1,::1,*.local,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12",
+            // Node 22 keeps the undici environment proxy behind this flag.
+            "NODE_USE_ENV_PROXY": "1",
+        ]
+    }
+
+    private func portAcceptsConnections(host: String, port: Int) -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/nc")
+        process.arguments = ["-z", "-G", "1", host, String(port)]
+        process.standardOutput = Pipe()
+        process.standardError = Pipe()
+        do {
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        } catch {
+            return false
+        }
+    }
+
+    private func runAndCapture(_ path: String, _ arguments: [String]) -> String? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do {
+            try process.run()
+            process.waitUntilExit()
+        } catch {
+            return nil
+        }
+        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
     }
 
     private func showInfo(_ title: String, _ message: String) {
