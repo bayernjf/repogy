@@ -403,7 +403,16 @@ GraphQL 的 `mergeable` 是 `MERGEABLE / CONFLICTING / UNKNOWN` 枚举，代码�
 `NODE_USE_ENV_PROXY=1`。本机只能经 Clash（`127.0.0.1:7900`）访问
 `apihub.agnes-ai.com`，而 Node 的 `fetch` 默认不读系统代理，导致 0.3.25 里
 自动建 PR 全部暂停在 `fetch failed`。代理未启用或端口不通时保持直连，不影响
-本地回环与 GitHub 调用。
+本地回环与 GitHub 调用。GitHub 主机加入 `NO_PROXY` 保持直连。
+
+代理到该网关的单次成功率约四成（失败多为 1 秒内 ECONNRESET），因此同版加入
+`server/transient-fetch.mjs`：对连接级失败退避重试 4 次，HTTP 错误响应不重试。
+
+验证：`npm test` 80 files / 1275 tests、`e2e` 162/162、`build`、
+`desktop:native-test`、`BUNDLE_NODE=1 desktop:dist`、`desktop:smoke`
+（bundle OK 0.3.26）与 `SHA256SUMS` 全部通过。安装后实测：`test-saved` 返回
+ok；五条被 `fetch failed` 卡住的 create-pr 全部成功并自动合并 ——
+bayjf#268、nudge#40、argus#21、commerce#32、auriga#38。
 
 ## Release 0.3.25 (2026-12-14)
 
