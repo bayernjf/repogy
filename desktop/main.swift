@@ -139,6 +139,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // Legacy aliases for older bundled servers; the current server accepts both.
         env["PR_HELPER_GIT_DESKTOP"] = "1"
         env["GIT2_DESKTOP"] = "1"
+        // The desktop app is the single long-lived local instance, so it owns
+        // the automation schedulers. The launchd service is no longer the
+        // executor; without this the Flows projection would freeze whenever
+        // the app is the only process serving the database.
+        env["REPOGY_AUTOMATION"] = "1"
         // Loopback is the safe default. Phone access is an explicit, persistent
         // opt-in because the token is the only credential on the LAN.
         if UserDefaults.standard.bool(forKey: phoneAccessDefaultsKey) {
