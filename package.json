@@ -1,7 +1,7 @@
 {
   "name": "repogy",
   "private": true,
-  "version": "0.3.24",
+  "version": "0.3.25",
   "type": "module",
   "bin": {
     "repogy": "./bin/repogy.mjs",
