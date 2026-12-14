@@ -843,7 +843,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return [
             "HTTP_PROXY": origin,
             "HTTPS_PROXY": origin,
-            "NO_PROXY": "localhost,127.0.0.1,::1,*.local,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12",
+            "NO_PROXY": "localhost,127.0.0.1,::1,*.local,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,api.github.com,github.com,objects.githubusercontent.com,codeload.github.com",
             // Node 22 keeps the undici environment proxy behind this flag.
             "NODE_USE_ENV_PROXY": "1",
         ]

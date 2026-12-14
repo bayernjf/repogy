@@ -1,6 +1,7 @@
 // docs/archive/pr-helper-source/api/_lib/workflows-store.ts
 import { createHash as createHash2, randomUUID } from "node:crypto";
 import postgres from "postgres";
+import { fetchWithTransientRetry } from "./transient-fetch.mjs";
 
 // docs/archive/pr-helper-source/api/_lib/github-api.ts
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -285,7 +286,7 @@ function aiChatCompletionsUrl(baseUrl) {
   return `${baseUrl.replace(/\/$/, "")}/chat/completions`;
 }
 async function testAiConnection(config, signal) {
-  const response = await fetch(aiChatCompletionsUrl(config.baseUrl), { method: "POST", redirect: "error", headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` }, body: JSON.stringify({ model: config.model, messages: [{ role: "user", content: "ping" }], max_tokens: 1, temperature: 0 }), signal: signal || AbortSignal.timeout(15e3) });
+  const response = await fetchWithTransientRetry(() => fetch(aiChatCompletionsUrl(config.baseUrl), { method: "POST", redirect: "error", headers: { "Content-Type": "application/json", Authorization: `Bearer ${config.apiKey}` }, body: JSON.stringify({ model: config.model, messages: [{ role: "user", content: "ping" }], max_tokens: 1, temperature: 0 }), signal: signal || AbortSignal.timeout(15e3) }));
   if (!response.ok) throw new Error(`\u8FDE\u63A5\u5931\u8D25 (${response.status})`);
 }
 function buildPrPrompt(source, target, commits, generationRule = "") {
@@ -751,7 +752,7 @@ Correction required:
 - Return corrected JSON only. All output must be English.
 - The body must not contain title or description block markers, and must not repeat the title.
 - Use the required sections in order.`;
-    const response = await fetch(aiChatCompletionsUrl(baseUrl), { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ model, messages: [{ role: "user", content: `${buildPrPrompt(source, target, commits, generationRule)}${correction}` }], temperature: 0.2, max_tokens: 6e3 }), signal: AbortSignal.timeout(2e4) });
+    const response = await fetchWithTransientRetry(() => fetch(aiChatCompletionsUrl(baseUrl), { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` }, body: JSON.stringify({ model, messages: [{ role: "user", content: `${buildPrPrompt(source, target, commits, generationRule)}${correction}` }], temperature: 0.2, max_tokens: 6e3 }), signal: AbortSignal.timeout(2e4) }));
     if (!response.ok) throw new Error(`AI \u751F\u6210\u5931\u8D25 (${response.status})`);
     const payload = await response.json();
     const choice = payload.choices?.[0];
