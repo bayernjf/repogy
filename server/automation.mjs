@@ -25,6 +25,34 @@ const RETENTION_INTERVAL_MS = 24 * 60 * 60_000;
 let shadowMode = (process.env.REPOGY_AUTOMATION_SHADOW
   ?? process.env.PR_HELPER_AUTOMATION_SHADOW) === '1';
 let timers = [];
+let instanceLock = null;
+const AUTOMATION_INSTANCE_LOCK = 'local.repogy.automation';
+
+/**
+ * Only the process holding this Postgres advisory lock runs the schedulers.
+ * Two servers pointed at the same database (desktop app + a dev/launchd
+ * instance) would otherwise double-tick drain and reconcile, and whichever
+ * started last would overwrite the runtime descriptor.
+ */
+async function acquireInstanceLock() {
+  if (instanceLock) return true;
+  const sql = postgres(databaseUrl(), { max: 1, prepare: false, connect_timeout: 10 });
+  try {
+    const [row] = await sql`SELECT pg_try_advisory_lock(hashtext(${AUTOMATION_INSTANCE_LOCK})) AS acquired`;
+    if (!row?.acquired) {
+      await sql.end({ timeout: 1 }).catch(() => undefined);
+      return false;
+    }
+    instanceLock = sql;
+    return true;
+  } catch (err) {
+    // Database unreachable: nothing else can be ticking either, so keep the
+    // historical behaviour and let the timers retry on their own schedule.
+    await sql.end({ timeout: 1 }).catch(() => undefined);
+    console.error(`[automation] instance lock check failed: ${err.message}`);
+    return true;
+  }
+}
 
 function databaseUrl() {
   return process.env.REPOGY_DATABASE_URL
@@ -52,8 +80,12 @@ export async function reconcileRepositoryNow(repository) {
 }
 
 /** Start the drain/reconcile/cleanup schedulers. Idempotent. */
-export function startAutomation() {
+export async function startAutomation() {
   if (timers.length > 0) return;
+  if (!shadowMode && !(await acquireInstanceLock())) {
+    console.error('[automation] another Repogy instance holds the scheduler lock; this process stays idle');
+    return;
+  }
   timers = [
     setInterval(() => runDrain().catch(() => undefined), DRAIN_INTERVAL_MS),
     setInterval(() => runReconcile('cron').catch(() => undefined), RECONCILE_INTERVAL_MS),
@@ -67,6 +99,10 @@ export function startAutomation() {
 export function stopAutomation() {
   for (const t of timers) clearInterval(t);
   timers = [];
+  if (instanceLock) {
+    void instanceLock.end({ timeout: 1 }).catch(() => undefined);
+    instanceLock = null;
+  }
 }
 
 async function runDrain() {
