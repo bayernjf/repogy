@@ -15,6 +15,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var readyPort: Int?
     private var readyToken: String?
     private var isTerminating = false
+    private var serverNodePath: String?
+    private var serverScriptPath: String?
+    private var appliedProxyEnvironment: [String: String] = [:]
+    private var proxyWatchTimer: Timer?
+    private var restartingServer = false
     private var pendingOpenPath: String?
     private var titlebarEventMonitor: Any?
     private var titlebarInteractiveRects: [CGRect] = []
@@ -80,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             return nil
         }
         startServer(node: node, script: serverScript, preferredPort: DesktopServerPort.preferredPort())
+        startProxyWatch()
 
         // Wait for readiness off the main thread so the UI stays responsive.
         DispatchQueue.global().async {
@@ -131,6 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     // MARK: Server process
 
     private func startServer(node: String, script: String, preferredPort: Int) {
+        serverNodePath = node
+        serverScriptPath = script
         let process = Process()
         process.executableURL = URL(fileURLWithPath: node)
         process.arguments = [script, preferredPort > 0 ? "--port=\(preferredPort)" : "--port=0"]
@@ -148,9 +156,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // this network, and Node's fetch ignores macOS proxy settings unless
         // it is told to read the environment. Mirror the system proxy into the
         // child only when it is enabled and actually accepting connections.
-        for (key, value) in systemProxyEnvironment() {
+        let proxyEnvironment = systemProxyEnvironment()
+        for (key, value) in proxyEnvironment {
             env[key] = value
         }
+        appliedProxyEnvironment = proxyEnvironment
         // Loopback is the safe default. Phone access is an explicit, persistent
         // opt-in because the token is the only credential on the LAN.
         if UserDefaults.standard.bool(forKey: phoneAccessDefaultsKey) {
@@ -179,8 +189,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         process.terminationHandler = { [weak self] exited in
             DispatchQueue.main.async {
                 // A crash after startup would otherwise leave a dead window
-                // with no explanation. Ignore exits caused by our own quit.
-                guard let self = self, !self.isTerminating else { return }
+                // with no explanation. Ignore exits caused by our own quit or
+                // by the deliberate restart after a proxy change.
+                guard let self = self, !self.isTerminating, !self.restartingServer else { return }
                 self.showFatal(
                     "Local server stopped",
                     "The Node.js server exited with status \(exited.terminationStatus).",
@@ -820,6 +831,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             }
         }
         return candidates.first(where: { $0.0 == "en0" })?.1 ?? candidates.first?.1
+    }
+
+    /// The proxy environment is read once at launch because Node's fetch
+    /// cannot see macOS proxy settings itself. Clash and friends pick a new
+    /// port when they restart, which silently breaks AI calls until the next
+    /// launch — so poll the settings and restart the embedded server when they
+    /// differ from what it was given.
+    private func startProxyWatch() {
+        guard proxyWatchTimer == nil else { return }
+        proxyWatchTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            self?.refreshProxyIfNeeded()
+        }
+    }
+
+    private func refreshProxyIfNeeded() {
+        guard !isTerminating, !restartingServer else { return }
+        guard let current = server, current.isRunning else { return }
+        let latest = systemProxyEnvironment()
+        guard latest != appliedProxyEnvironment else { return }
+        restartServerForProxyChange()
+    }
+
+    private func restartServerForProxyChange() {
+        guard let node = serverNodePath,
+              let script = serverScriptPath,
+              let current = server else { return }
+        restartingServer = true
+        current.terminate()
+        DispatchQueue.global().async { [weak self] in
+            let deadline = Date(timeIntervalSinceNow: 3)
+            while current.isRunning && Date() < deadline {
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            if current.isRunning {
+                kill(current.processIdentifier, SIGKILL)
+                current.waitUntilExit()
+            }
+            DispatchQueue.main.async {
+                guard let self, !self.isTerminating else { return }
+                self.readyPort = nil
+                self.readyToken = nil
+                self.restartingServer = false
+                self.startServer(node: node, script: script, preferredPort: DesktopServerPort.preferredPort())
+                self.reloadWhenServerReady(attempt: 0)
+            }
+        }
+    }
+
+    private func reloadWhenServerReady(attempt: Int) {
+        if let port = readyPort, let token = readyToken {
+            let url = URL(string: "http://127.0.0.1:\(port)/?token=\(token)")!
+            webView.load(URLRequest(url: url))
+            return
+        }
+        guard attempt < 200 else {
+            showFatal("Local server restart timed out", "The local server did not become ready after the proxy changed.")
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.reloadWhenServerReady(attempt: attempt + 1)
+        }
     }
 
     /// Mirror the macOS HTTPS proxy into the server environment so Node's
