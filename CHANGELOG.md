@@ -4,6 +4,26 @@
 
 ## [Unreleased]
 
+## [0.3.27] - 2026-12-27
+
+### 修复
+- **校准租约不再永久续期**：`reconcileWorkflowScope` 的租约续期要求对应
+  `reconciliation_runs` 行仍是 `running`；被另一轮 cron 判成 failure 后立即停止
+  续期并删除租约。此前持有进程卡死时租约每 10 秒续一次、永不过期，导致
+  2026-12-26 起 18 小时所有 cron 校准都被 `skipped`（日志仍打印
+  `reconcile ok`）。
+- **自动化调度单实例锁**：`startAutomation` 启动前用 Postgres advisory lock
+  （`local.repogy.automation`）互斥，拿不到锁的进程保持 idle 并打印一行说明，
+  不再出现桌面 App 与 dev/launchd 实例双倍 tick 的情况。
+- **桌面端代理变更自动生效**：桌面壳每 30 秒重读系统 HTTPS 代理，与内嵌服务
+  启动时使用的不同（如 Clash 换端口）就重启内嵌服务并重新加载页面，AI 调用
+  不再静默失败到下次启动。
+- **退役 launchd 服务**：`local.repogy.server` 已 bootout、plist 改名为
+  `.disabled`，桌面 App 是唯一常驻调度执行者。
+
+### 文档
+- README / AGENTS 测试基线更新为 1275 tests / 81 files。
+
 ## [0.3.26] - 2026-12-14
 
 ### 修复

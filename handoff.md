@@ -25,7 +25,40 @@ every committed file as world-readable.
 
 ## 当前状态
 
-本地 Git GUI + PR 控制塔，当前 Release `0.3.24`；待办均为 planned，历史发布记录见下方。
+本地 Git GUI + PR 控制塔，当前 Release `0.3.27`；待办均为 planned，历史发布记录见下方。
+
+## Release 0.3.27 (2026-12-27)
+
+范围：租约卡死、双实例调度与代理端口变更三类运行时问题的修复。
+
+- 现场：Flows 最新 stage 更新停在 12-26 17:25（run 10901，16/16）。17:28 的
+  run 10903 在 17:35 被另一轮 cron 判 failure（「校准中断：函数实例在完成前被
+  回收」），但它持有的 `reconciliation_leases` 租约每 10 s 续期一次、永不过期：
+  之后 24 小时 574 条 skipped，16 个 workflow 挂 `reconcile_pending_since`，
+  日志却仍打印 `reconcile(cron) ok {reconciled:0}`。
+- 另一个隐患：launchd 的 `local.repogy.server`（plist 创建于 12-08，
+  KeepAlive）其实一直在跑，和桌面 App（61026）同时带 `REPOGY_AUTOMATION=1`，
+  还把 `~/.repogy/runtime.json` 覆盖成 4789。已 bootout，plist 改名
+  `local.repogy.server.plist.disabled`。
+- 代理：桌面 App 12-24 23:45 重启时系统代理端口已从 7900 变成 7897，启动探测
+  为空 → 没有 `HTTP(S)_PROXY` → AI 网关 `fetch failed`，9 条 create-pr paused。
+  重启桌面 App 后 env 带 `HTTP(S)_PROXY=http://127.0.0.1:7897` +
+  `NODE_USE_ENV_PROXY=1`，`test-saved` 返回 ok。
+- 收口后实测：20:04:51 / 20:09:xx 两次 cron 成功 16/16；auriga、zeus 的
+  create-pr 成功并自动合并（20:05 / 20:10），旧 paused 由 drain 逐条取消。
+  仍在 paused：model-hub、code-audit、soft-desk 三条旧记录。
+- 代码修复：
+  - `server/workflows-store.mjs`：租约续期加 `EXISTS (… reconciliation_runs
+    … state='running')`；run 被判 failure 后停止续期并删除租约。run 插入移到
+    续期之前，插入失败也不会留下续期定时器。
+  - `server/automation.mjs`：`startAutomation()` 改为 async，启动前取
+    Postgres advisory lock（`local.repogy.automation`），拿不到锁的进程打印
+    一行日志后保持 idle；`stopAutomation()` 释放锁。
+  - `desktop/main.swift`：`startProxyWatch()` 每 30 s 重读 `scutil --proxy`，
+    与内嵌服务启动时不一致就重启 server 并重新加载页面。
+  - README / AGENTS 测试基线更新为 1275 tests / 81 files。
+
+验证：待 gate 后回填。
 
 ## 2026-12-14 — Flows 运行时修复与 0.3.25 发布
 
