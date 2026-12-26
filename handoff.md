@@ -58,7 +58,18 @@ every committed file as world-readable.
     与内嵌服务启动时不一致就重启 server 并重新加载页面。
   - README / AGENTS 测试基线更新为 1275 tests / 81 files。
 
-验证：待 gate 后回填。
+- 手动清理：12-14 遗留的两条 `paused`（code-audit #5145、soft-desk #5151）标为
+  `cancelled`（原因「超过自动化时限，未再尝试」），对应 `workflow_automation_runs`
+  #5147 / #5153 同步 cancelled；备份在 `/tmp/repogy-paused-actions-backup-20261227.jsonl`。
+
+验证：`npm run lint`、`npm run typecheck:server`、`npm test`（81 files / 1275 tests）、
+`npm run build`、`npm run e2e`（162/162）、`desktop:native-test`、
+`BUNDLE_NODE=1 npm run desktop:dist`、`BUNDLE_NODE=1 npm run desktop:smoke`
+（bundle OK 0.3.27）与 `SHA256SUMS` 校验全部通过；v0.3.27 已发布，`/Applications`
+已替换。装后实测：桌面服务持有 `pg_try_advisory_lock(hashtext('local.repogy.automation'))`
+锁，另起 `REPOGY_AUTOMATION=1` 的 server 打印 “another Repogy instance holds the
+scheduler lock; this process stays idle”；`test-saved` 返回 ok；45 s 后 server
+pid 未变（代理未变时不会误重启）。
 
 ## 2026-12-14 — Flows 运行时修复与 0.3.25 发布
 
