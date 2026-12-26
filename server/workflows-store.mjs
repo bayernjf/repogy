@@ -2490,12 +2490,23 @@ async function reconcileWorkflowScope(environment, sql, workflowsToReconcile, fi
     await sql`INSERT INTO reconciliation_runs (user_id, trigger, state, repository, stages_total, stages_reconciled, stages_failed, duration_ms, finished_at) VALUES (${userId}, ${trigger}, 'skipped', ${repository}, 0, 0, 0, ${Date.now() - startedAt}, now())`.catch(() => void 0);
     return { reconciled: 0, outcome: "skipped" };
   }
-  const renewal = setInterval(() => {
-    void sql`UPDATE reconciliation_leases SET expires_at = now() + (${ttlSeconds} * interval '1 second') WHERE lock_key = ${lockKey} AND holder = ${holder}`.catch(() => void 0);
-  }, reconciliationLeaseRenewIntervalMs(ttlSeconds));
   const runRow = await sql`INSERT INTO reconciliation_runs (user_id, trigger, state, repository, claimed_workflow_ids) VALUES (${userId}, ${trigger}, 'running', ${repository}, ${workflowsToReconcile.map((item) => item.row.id)}) RETURNING id`;
   const runId = runRow[0].id;
   onRunStarted?.(runId);
+  // Only a run that is still open may keep its lease alive. A tick that found
+  // the run past the grace window marks it failure and moves on; if the
+  // original holder kept renewing, its lease would lock every later cron pass
+  // out of the scope for good (observed 2026-12-26: 18 h of skipped sweeps).
+  const renewal = setInterval(() => {
+    void (async () => {
+      try {
+        const renewed = await sql`UPDATE reconciliation_leases SET expires_at = now() + (${ttlSeconds} * interval '1 second') WHERE lock_key = ${lockKey} AND holder = ${holder} AND EXISTS (SELECT 1 FROM reconciliation_runs WHERE id = ${runId} AND state = 'running') RETURNING holder`;
+        if (renewed.length > 0) return;
+        clearInterval(renewal);
+        await sql`DELETE FROM reconciliation_leases WHERE lock_key = ${lockKey} AND holder = ${holder}`.catch(() => void 0);
+      } catch { /* transient; try again on the next tick */ }
+    })();
+  }, reconciliationLeaseRenewIntervalMs(ttlSeconds));
   const rotatingIds = workflowsToReconcile.filter((item) => !(filter.branches && item.branchScoped)).map((item) => item.row.id);
   if (rotatingIds.length) await sql`UPDATE pr_helper_workflows SET last_reconcile_attempt_at = now() WHERE user_id = ${userId} AND id IN ${sql(rotatingIds)}`.catch(() => void 0);
   const workflowIds = workflowsToReconcile.map((item) => item.row.id);
