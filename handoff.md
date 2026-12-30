@@ -16,7 +16,7 @@ every committed file as world-readable.
 <!-- tier:todos v1 -->
 | id | title | status | priority | owner | next | evidence | updated |
 |---|---|---|---|---|---|---|---|
-| PH-01 | Phase 5 P5-2 动作 2–3 逐项批准 | planned | p3 | owner | owner 2026-11-28 决定暂缓：现在都不碰，出现问题时再回来按清单逐项审批；不阻塞本地自用 | `docs/phase5-p5-2-approval.md` 状态段 | 2026-12-03 |
+| PH-01 | Phase 5 P5-2 动作 2–3 逐项批准 | approved | p3 | owner | owner 2026-12-31 批准：动作 2（暂不接管）+ 动作 3；待 owner 在 GitHub/Vercel 执行，执行后 AI 写回结果收口 | `docs/phase5-p5-2-approval.md` §4 | 2026-12-31 |
 | PH-02 | P5-1 判定证据补齐 | done | p1 | self | 已补齐（通过，间接证据，2026-11-27） | `docs/phase5-p5-2-approval.md` §3 | 2026-12-03 |
 | PH-03 | GitHub Device Flow 实网授权走查 | done | p1 | self | 实网 ✅（2026-11-28）：owner 启用 2FA 后内置浏览器走通 start→输码→Authorize→poll connected；身份 `bayernjf`（id 41980865）落 config.json `github.oauth`（0600）；installations 发现 1 个安装 | `docs/pr-helper-migration.md` Device Flow 行 | 2026-12-03 |
 | PH-04 | atlas Flow 规则切换到 Standard PR | done | p1 | self | 规则切到 `798c878…` 后 drain 自动重生成并建 PR #191，gitleaks 修好后 CI 绿，action `4912` 自动合并成功（2026-11-28） | [atlas#191](https://github.com/bayernjf/atlas/pull/191) | 2026-12-03 |
