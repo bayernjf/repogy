@@ -30,13 +30,11 @@ import {
   deploymentSuggestions,
   syncedDeployments,
   type DeploymentConfig,
-  type DeploymentConfigurationWarning,
   type Workflow,
 } from '../lib/automation/workflow';
 import { immediateAutomationEffect } from '../lib/automation/workflow';
 import { projectedStageStatus } from '../lib/automation/projected-stage';
 import { matchingStageProjections } from '../lib/automation/workflow';
-import { automationPrerequisiteCodes, type AutomationPrerequisiteCode } from '../lib/automation/editor-prerequisites';
 import {
   fetchDeploymentOptions,
   saveWorkflowToServer,
@@ -52,101 +50,24 @@ import {
 import type { BoardState } from '../lib/automation/flows-board';
 import { usePreferences } from '../app-state/preferences-provider';
 import { useBranches } from '../hooks/use-branches';
-import BranchPicker from './BranchPicker';
 import { t, tp } from '../i18n';
-
-type EditorStage = Workflow['stages'][number];
-
-/** Stable key for the per-stage collapse state; stageId survives reorders. */
-function stageKey(stage: EditorStage, index: number): string {
-  return stage.stageId ?? `index:${index}`;
-}
-
-/** Three mutually exclusive route triggers, mirrored from the upstream editor. */
-function routeModeKind(stage: EditorStage): 'sequential' | 'independent' | 'wait-for' {
-  if (stage.waitFor?.length) return 'wait-for';
-  return stage.independent ? 'independent' : 'sequential';
-}
-
-function routeModeBadge(stage: EditorStage): string | null {
-  if (stage.waitFor?.length) return tp('Waits for {count} steps', { count: stage.waitFor.length });
-  return stage.independent ? t('Independent') : null;
-}
-
-/**
- * The four prerequisites upstream requires before automation toggles may be
- * flipped: server AI credential, auto-generate, auto-confirm and at least one
- * generation rule. The local build mirrors the original disable behaviour
- * instead of merely warning.
- */
-function automationPrerequisites(
-  inbox?: { readWarnings?: Array<{ source: string; message: string }> } | null,
-  ai?: AiAutomationCredential | null,
-  rules: GenerationRuleRow[] = [],
-): { ok: boolean; missing: string[] } {
-  const labels: Record<AutomationPrerequisiteCode, string> = {
-    projection: t('projection unavailable'),
-    credential: t('server AI credential not configured'),
-    'auto-generate': t('auto-generate PR message is off'),
-    'auto-confirm': t('auto-confirm PR creation is off'),
-    rules: t('no generation rules in the library'),
-  };
-  const codes = automationPrerequisiteCodes({
-    projectionAvailable: Boolean(inbox),
-    credentialConfigured: Boolean(ai?.configured),
-    autoGeneratePrMessage: Boolean(ai?.autoGeneratePrMessage),
-    autoConfirmPrCreation: Boolean(ai?.autoConfirmPrCreation),
-    generationRuleCount: rules.length,
-  });
-  return { ok: codes.length === 0, missing: codes.map((code) => labels[code]) };
-}
-
-/** Immediate effect confirmation copy, mirroring the original dialog. */
-function effectText(effect: ReturnType<typeof immediateAutomationEffect>): string | null {
-  if (effect.kind === 'none') return null;
-  if (effect.kind === 'merge-pr') {
-    return tp('Enabling auto-merge will merge PR #{number} immediately once gates pass.', { number: effect.pullNumber });
-  }
-  return tp('Enabling auto-create will create the PR immediately ({count} new commits).', { count: effect.aheadBy });
-}
-
-/** Deployment warning copy. The codes come from the ported pure validator. */
-function deploymentWarningText(warning: DeploymentConfigurationWarning): string {
-  switch (warning.code) {
-    case 'no-deployments':
-      return t('No deployment gates — the deployment gate is not holding this stage');
-    case 'actions-unavailable':
-      return t('Could not read GitHub Actions workflows — existing gates are kept as configured');
-    case 'workflow-not-found':
-      return tp('Workflow not found in this repository: {value}', { value: warning.value ?? '' });
-    case 'environment-missing':
-      return t('GitHub Environment is empty — leave it blank only when the repository has none');
-    case 'environment-not-found':
-      return tp('GitHub Environment not found in this repository: {value}', { value: warning.value ?? '' });
-    case 'health-path-invalid':
-      return t('Health check path must start with /');
-    case 'rollback-workflow-not-found':
-      return tp('Rollback workflow not found in this repository: {value}', { value: warning.value ?? '' });
-    default:
-      return warning.code;
-  }
-}
-
-function deploymentProviderName(provider: DeploymentConfig['provider']): string {
-  return provider === 'vercel' ? 'Vercel' : 'Cloudflare Pages';
-}
-
-function defaultDeploymentFor(workflow: Workflow): DeploymentConfig {
-  const target = workflow.stages[workflow.stages.length - 1]?.target || 'main';
-  const existing = deploymentConfigs(workflow).filter((deployment) => deployment.target === target);
-  const provider: DeploymentConfig['provider'] = existing.some((deployment) => deployment.provider === 'vercel') ? 'cloudflare' : 'vercel';
-  return {
-    target,
-    provider,
-    workflowName: provider === 'vercel' ? 'Deploy frontend to Vercel' : 'Deploy frontend to Cloudflare Pages',
-    environment: target === 'main' ? 'production' : 'preview',
-  };
-}
+import {
+  stageKey,
+  automationPrerequisites,
+  effectText,
+  deploymentProviderName,
+  defaultDeploymentFor,
+  type EditorStage,
+} from './flow-editor-helpers';
+import {
+  FlowEditorHeader,
+  PrerequisitesNotice,
+  FlowIdentityFields,
+  StageList,
+  DeploymentGatesSection,
+  RecoveryPolicySection,
+  AiCredentialSection,
+} from './flow-editor-sections';
 
 export default function FlowEditor({ workflow, initialDraft, state, inbox, onClose, onSaved }: {
   /** Existing flow to edit; omit for create mode with initialDraft pre-seeded. */
@@ -563,554 +484,131 @@ export default function FlowEditor({ workflow, initialDraft, state, inbox, onClo
 
   return (
     <div className="flow-editor-page">
-      <section className="page-head editor-head">
-        <button type="button" className="ghost" onClick={onClose}>← {t('Back')}</button>
-        <div className="detail-head-main">
-          <p className="detail-eyebrow">{draft.repository || t('New flow')}</p>
-          <h1>{createMode ? t('New flow') : t('Edit flow')}</h1>
-        </div>
-        <button
-          type="button"
-          className="drawer-btn primary"
-          disabled={saving}
-          onClick={() => void save()}
-        >
-          {saving ? t('Saving…') : t('Save')}
-        </button>
-      </section>
+      <FlowEditorHeader
+        repository={draft.repository}
+        createMode={createMode}
+        saving={saving}
+        onClose={onClose}
+        onSave={() => void save()}
+      />
 
       {error ? <div className="drawer-error">{error}</div> : null}
 
-      {!prerequisites.ok ? (
-        <details className="compact-notice">
-          <summary>{t('Automation prerequisites unmet — automation toggles are disabled')}</summary>
-          {prerequisites.missing.map((item, index) => <p key={index}>{item}</p>)}
-        </details>
-      ) : null}
+      <PrerequisitesNotice missing={prerequisites.missing} />
 
-      <section className="editor-card">
-        <label className="editor-label">
-          {t('Flow name')}
-          <input
-            value={draft.name}
-            onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
-          />
-        </label>
-        <label className="editor-label">
-          {t('Repository')}
-          <input
-            value={createMode ? draft.repository : repositoryInput}
-            placeholder={t('owner/repo')}
-            onChange={(event) => {
-              const value = event.target.value;
-              setRepositoryInput(value);
-              if (createMode) setDraft((current) => ({ ...current, repository: value }));
-            }}
-          />
-        </label>
-        {!createMode && repositoryInput.trim() !== draft.repository ? (
-          <div className="compact-notice">
-            <p>{t('A flow is bound to one repository. Changing it creates a new flow and leaves the original unchanged.')}</p>
-            <button type="button" className="drawer-btn small" onClick={switchRepository}>
-              {t('Change repository and create a new flow')}
-            </button>
-          </div>
-        ) : null}
-      </section>
+      <FlowIdentityFields
+        name={draft.name}
+        repository={draft.repository}
+        repositoryInput={repositoryInput}
+        createMode={createMode}
+        showSwitchNotice={!createMode && repositoryInput.trim() !== draft.repository}
+        onNameChange={(name) => setDraft((current) => ({ ...current, name }))}
+        onRepositoryChange={(value) => {
+          setRepositoryInput(value);
+          if (createMode) setDraft((current) => ({ ...current, repository: value }));
+        }}
+        onSwitchRepository={() => void switchRepository()}
+      />
 
-      <section className="editor-card">
-        <span className="drawer-label">{t('Steps')}</span>
-        {draft.stages.map((stage, index) => {
-          const key = stageKey(stage, index);
-          const expanded = expandedStages.has(key);
-          return (
-          <article key={key} className={`editor-stage${expanded ? ' is-open' : ''}`}>
-            <button
-              type="button"
-              className="editor-stage-head"
-              aria-expanded={expanded}
-              onClick={() => setExpandedStages((current) => {
-                const next = new Set(current);
-                if (next.has(key)) next.delete(key);
-                else next.add(key);
-                return next;
-              })}
-            >
-              <span className="step-index">{index + 1}</span>
-              <b>{stage.source} → {stage.target}</b>
-              {routeModeBadge(stage) ? <small className="editor-route-badge">{routeModeBadge(stage)}</small> : null}
-              <span className="editor-stage-toggle">{t(expanded ? 'collapse' : 'expand')}</span>
-            </button>
-            {expanded ? (
-            <div className="editor-stage-fields">
-            <div className="editor-stage-body">
-              <label>
-                {t('source branch')}
-                <BranchPicker
-                  value={stage.source}
-                  onChange={(value) => patchStage(index, (current) => ({ ...current, source: value }))}
-                  branches={branches}
-                  placeholder="feature/*"
-                  disabled={stage.source.includes('*')}
-                  ariaLabel={t('source branch')}
-                />
-              </label>
-              <span className="editor-arrow">→</span>
-              <label>
-                {t('target branch')}
-                <BranchPicker
-                  value={stage.target}
-                  onChange={(value) => patchStage(index, (current) => ({ ...current, target: value }))}
-                  branches={branches}
-                  ariaLabel={t('target branch')}
-                />
-              </label>
-            </div>
-            <div className="editor-route-mode">
-              <label>
-                {t('Route trigger condition')}
-                <select
-                  value={routeModeKind(stage)}
-                  onChange={(event) => updateRouteMode(index, event.target.value as 'sequential' | 'independent' | 'wait-for')}
-                >
-                  <option value="sequential">{t('Wait for the previous step to merge')}</option>
-                  <option value="independent">{t('Independent route, does not wait for the previous step')}</option>
-                  <option value="wait-for" disabled={index === 0}>{t('Wait for selected routes')}</option>
-                </select>
-              </label>
-              {routeModeKind(stage) === 'wait-for' ? (
-                <fieldset className="editor-route-dependencies">
-                  <legend>{t('Release convergence gate (optional)')}</legend>
-                  <small>{t('This PR can be created only after every selected route merges and its post-merge Actions pass.')}</small>
-                  <div>
-                    {draft.stages.slice(0, index).map((candidate, candidateIndex) => (
-                      <label key={candidate.stageId ?? candidateIndex}>
-                        <input
-                          type="checkbox"
-                          checked={Boolean(stage.waitFor?.includes(candidateIndex))}
-                          disabled={Boolean(stage.waitFor?.length === 1 && stage.waitFor?.includes(candidateIndex))}
-                          onChange={() => toggleWaitFor(index, candidateIndex)}
-                        />
-                        <span>{candidate.source} → {candidate.target}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              ) : null}
-            </div>
-            <div className="editor-automation">
-              <label className="editor-toggle">
-                <input
-                  type="checkbox"
-                  checked={stage.automation?.autoCreatePullRequest === true}
-                  disabled={!prerequisites.ok}
-                  onChange={(event) => void toggleAutomation(index, 'create', event.target.checked)}
-                />
-                {t('auto-create')}
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={stage.automation?.triggerMinCommits || 1}
-                  className="editor-threshold"
-                  disabled={!prerequisites.ok || stage.automation?.autoCreatePullRequest !== true}
-                  onChange={(event) => {
-                    const threshold = Math.min(20, Math.max(1, Number(event.target.value) || 1));
-                    const currentStage = draft.stages[index];
-                    const rule = currentStage?.automation?.generationRule;
-                    if (!rule?.content) {
-                      toast.error(t('rule content not stored locally — automation editing needs the rule library (M-E)'));
-                      return;
-                    }
-                    setDraft((current) => setStageAutoCreate(
-                      current,
-                      index,
-                      current.stages[index]?.automation?.autoCreatePullRequest === true,
-                      { name: rule.name, content: rule.content! },
-                      threshold,
-                    ));
-                  }}
-                />
-              </label>
-              <label className="editor-toggle">
-                <input
-                  type="checkbox"
-                  checked={stage.automation?.autoMergePullRequest === true}
-                  disabled={!prerequisites.ok}
-                  onChange={(event) => void toggleAutomation(index, 'merge', event.target.checked)}
-                />
-                {t('auto-merge')}
-              </label>
-              <label className="editor-toggle">
-                <input
-                  type="checkbox"
-                  checked={(stage.automation as { autoAdvanceNext?: true } | undefined)?.autoAdvanceNext === true}
-                  disabled={!prerequisites.ok}
-                  onChange={(event) => void toggleAutomation(index, 'advance', event.target.checked)}
-                />
-                {t('auto-advance')}
-              </label>
-              {draft.stages.length > 1 ? (
-                <button
-                  type="button"
-                  className="drawer-btn small"
-                  onClick={() => setDraft((current) => removeStage(current, index))}
-                >
-                  {t('remove step')}
-                </button>
-              ) : null}
-            </div>
-            {draft.stages.length > 1 ? (
-              <div className="editor-stage-order">
-                <span>{t('step order')}</span>
-                <button
-                  type="button"
-                  className="drawer-btn small"
-                  aria-label={t('move step up')}
-                  disabled={index === 0}
-                  onClick={() => setDraft((current) => reorderStages(current, index, index - 1))}
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  className="drawer-btn small"
-                  aria-label={t('move step down')}
-                  disabled={index === draft.stages.length - 1}
-                  onClick={() => setDraft((current) => reorderStages(current, index, index + 1))}
-                >
-                  ↓
-                </button>
-              </div>
-            ) : null}
-            </div>
-            ) : null}
-          </article>
-          );
+      <StageList
+        stages={draft.stages}
+        branches={branches}
+        expandedStages={expandedStages}
+        automationEnabled={prerequisites.ok}
+        addRouteMode={addRouteMode}
+        addWaitFor={addWaitFor}
+        onToggleExpanded={(key) => setExpandedStages((current) => {
+          const next = new Set(current);
+          if (next.has(key)) next.delete(key);
+          else next.add(key);
+          return next;
         })}
-        <div className="editor-add-stage">
-          <label>
-            {t('Route trigger condition')}
-            <select
-              value={addRouteMode}
-              onChange={(event) => {
-                const mode = event.target.value as 'sequential' | 'independent' | 'wait-for';
-                setAddRouteMode(mode);
-                setAddWaitFor(mode === 'wait-for' ? [draft.stages.length - 1] : []);
-              }}
-            >
-              <option value="sequential">{t('Wait for the previous step to merge')}</option>
-              <option value="independent">{t('Independent route, does not wait for the previous step')}</option>
-              <option value="wait-for" disabled={draft.stages.length === 0}>{t('Wait for selected routes')}</option>
-            </select>
-          </label>
-          {addRouteMode === 'wait-for' ? (
-            <fieldset className="editor-route-dependencies">
-              <legend>{t('Release convergence gate (optional)')}</legend>
-              <small>{t('This PR can be created only after every selected route merges and its post-merge Actions pass.')}</small>
-              <div>
-                {draft.stages.map((stage, candidateIndex) => (
-                  <label key={stage.stageId ?? candidateIndex}>
-                    <input
-                      type="checkbox"
-                      checked={addWaitFor.includes(candidateIndex)}
-                      onChange={() => setAddWaitFor((current) => current.includes(candidateIndex)
-                        ? current.filter((index) => index !== candidateIndex)
-                        : [...current, candidateIndex])}
-                    />
-                    <span>{stage.source} → {stage.target}</span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ) : null}
-          <button
-            type="button"
-            className="drawer-btn"
-            disabled={addRouteMode === 'wait-for' && !addWaitFor.length}
-            onClick={() => {
-              setDraft((current) => addStage(
-                current,
-                'feature',
-                current.stages[current.stages.length - 1]?.target || 'main',
-                addRouteMode === 'independent',
-                addRouteMode === 'wait-for' ? addWaitFor : [],
-              ));
-              setAddRouteMode('sequential');
-              setAddWaitFor([]);
-              // The upstream editor folds every step after adding a new one (#5).
-              setExpandedStages(new Set());
-            }}
-          >
-            {t('add step')}
-          </button>
-        </div>
-      </section>
+        onPatchStage={patchStage}
+        onUpdateRouteMode={updateRouteMode}
+        onToggleWaitFor={toggleWaitFor}
+        onToggleAutomation={(index, toggle, enabling) => void toggleAutomation(index, toggle, enabling)}
+        onThresholdChange={(index, threshold) => {
+          const currentStage = draft.stages[index];
+          const rule = currentStage?.automation?.generationRule;
+          if (!rule?.content) {
+            toast.error(t('rule content not stored locally — automation editing needs the rule library (M-E)'));
+            return;
+          }
+          setDraft((current) => setStageAutoCreate(
+            current,
+            index,
+            current.stages[index]?.automation?.autoCreatePullRequest === true,
+            { name: rule.name, content: rule.content! },
+            threshold,
+          ));
+        }}
+        onRemoveStage={(index) => setDraft((current) => removeStage(current, index))}
+        onMoveStep={(index, targetIndex) => setDraft((current) => reorderStages(current, index, targetIndex))}
+        onAddRouteModeChange={(mode) => {
+          setAddRouteMode(mode);
+          setAddWaitFor(mode === 'wait-for' ? [draft.stages.length - 1] : []);
+        }}
+        onAddWaitForToggle={(candidateIndex) => setAddWaitFor((current) => current.includes(candidateIndex)
+          ? current.filter((index) => index !== candidateIndex)
+          : [...current, candidateIndex])}
+        onAddStage={() => {
+          setDraft((current) => addStage(
+            current,
+            'feature',
+            current.stages[current.stages.length - 1]?.target || 'main',
+            addRouteMode === 'independent',
+            addRouteMode === 'wait-for' ? addWaitFor : [],
+          ));
+          setAddRouteMode('sequential');
+          setAddWaitFor([]);
+          setExpandedStages(new Set());
+        }}
+      />
 
-      <section className="editor-card">
-        <div className="editor-section-head">
-          <span className="drawer-label">{t('Deployment gates')}</span>
-          <button type="button" className="drawer-btn small" onClick={openAddDeployment}>
-            {t('add deployment gate')}
-          </button>
-          <button
-            type="button"
-            className="drawer-btn small"
-            disabled={!options?.actionsAvailable}
-            onClick={syncDeployments}
-          >
-            {t('sync gates')}
-          </button>
-        </div>
-        <p className="editor-hint">
-          {t('Track the managed repository’s GitHub Actions deployments. The provider is only a label; Repogy itself is not deployed to Vercel or Cloudflare.')}
-        </p>
-        {optionsError ? <p className="editor-hint error">{optionsError}</p> : null}
-        {generalDeploymentWarnings.length ? (
-          <ul className="deployment-config-warnings">
-            {generalDeploymentWarnings.map((warning, index) => <li key={`general-${index}`}>{deploymentWarningText(warning)}</li>)}
-          </ul>
-        ) : null}
-        {configuredDeployments.length ? (
-          <div className="deployment-config-list">
-            {configuredDeployments.map((deployment, index) => {
-              const warnings = rowDeploymentWarnings(index);
-              return (
-                <article key={`${deployment.target}:${deployment.provider}:${index}`} className={`deployment-config-row${warnings.length ? ' has-warning' : ''}`}>
-                  <div className="deployment-config-main">
-                    <b>{deployment.target}</b>
-                    <span className="deployment-chip">{deploymentProviderName(deployment.provider)}</span>
-                    <span className={`deployment-chip env-${deployment.environment}`}>{t(deployment.environment === 'production' ? 'production' : 'preview')}</span>
-                    <small>
-                      {deployment.workflowName}
-                      {deployment.githubEnvironment ? ` · ${deployment.githubEnvironment}` : ''}
-                      {deployment.healthCheckPath ? ` · ♥ ${deployment.healthCheckPath}` : ''}
-                    </small>
-                    {deployment.rollbackWorkflowName ? <small>↩ {deployment.rollbackWorkflowName}</small> : null}
-                  </div>
-                  {warnings.length ? (
-                    <ul className="deployment-row-warnings">
-                      {warnings.map((warning, warningIndex) => <li key={warningIndex}>{deploymentWarningText(warning)}</li>)}
-                    </ul>
-                  ) : null}
-                  <div className="deployment-row-actions">
-                    <button type="button" className="drawer-btn small" onClick={() => openEditDeployment(index)}>{t('edit')}</button>
-                    <button type="button" className="drawer-btn small" onClick={() => removeDeploymentAt(index)}>{t('remove')}</button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="drawer-empty">{t('No deployment gates configured')}</p>
-        )}
-        {suggestions.length ? (
-          <div className="deployment-suggestions">
-            <b>{t('Suggestions from this repository')}</b>
-            {suggestions.map((suggestion, index) => (
-              <div key={`${suggestion.target}:${suggestion.provider}:${index}`}>
-                <small>{suggestion.target} · {deploymentProviderName(suggestion.provider)} · {suggestion.workflowName}</small>
-                <button type="button" className="drawer-btn small" onClick={() => applySuggestion(index)}>{t('use')}</button>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        {deploymentFormOpen && deploymentDraft ? (
-          <div className="deployment-add-form">
-            <p className="editor-hint">{deploymentEditIndex === null ? t('New deployment gate') : t('Edit deployment gate')}</p>
-            <label className="editor-label">
-              {t('Deployment workflow')}
-              <input
-                list="deployment-workflow-options"
-                value={deploymentDraft.workflowName}
-                placeholder="Deploy frontend to Vercel"
-                onChange={(event) => updateDeploymentDraft({ workflowName: event.target.value })}
-              />
-              <datalist id="deployment-workflow-options">
-                {(options?.workflows ?? []).map((workflow) => <option key={workflow.path} value={workflow.name}>{workflow.path}</option>)}
-              </datalist>
-            </label>
-            <div className="editor-grow-row">
-              <label>
-                {t('target branch')}
-                <select
-                  value={deploymentDraft.target}
-                  onChange={(event) => updateDeploymentDraft({ target: event.target.value })}
-                >
-                  {deploymentTargets.map((target) => <option key={target} value={target}>{target}</option>)}
-                </select>
-              </label>
-              <label>
-                {t('provider')}
-                <select
-                  value={deploymentDraft.provider}
-                  onChange={(event) => updateDeploymentDraft({ provider: event.target.value as DeploymentConfig['provider'] })}
-                >
-                  <option value="vercel">Vercel</option>
-                  <option value="cloudflare">Cloudflare Pages</option>
-                </select>
-              </label>
-              <label>
-                {t('environment')}
-                <select
-                  value={deploymentDraft.environment}
-                  onChange={(event) => updateDeploymentDraft({ environment: event.target.value as DeploymentConfig['environment'] })}
-                >
-                  <option value="preview">{t('preview')}</option>
-                  <option value="production">{t('production')}</option>
-                </select>
-              </label>
-            </div>
-            <details className="deployment-advanced" open={Boolean(deploymentDraft.healthCheckPath || deploymentDraft.rollbackWorkflowName || deploymentDraft.githubEnvironment)}>
-              <summary>{t('advanced')}</summary>
-              <label className="editor-label">
-                {t('GitHub Environment')}
-                <input
-                  list="deployment-environment-options"
-                  value={deploymentDraft.githubEnvironment ?? ''}
-                  placeholder={!options || !options.environmentsAvailable ? 'preview-vercel' : options.environments[0] ?? ''}
-                  onChange={(event) => updateDeploymentDraft({ githubEnvironment: event.target.value })}
-                />
-                <datalist id="deployment-environment-options">
-                  {(options?.environments ?? []).map((environment) => <option key={environment} value={environment} />)}
-                </datalist>
-                <small>
-                  {!options
-                    ? t('Could not load GitHub Environments — leave blank to derive the conventional name')
-                    : !options.environmentsAvailable
-                      ? t('Could not load GitHub Environments — leave blank to derive the conventional name')
-                      : options.environments.length
-                        ? t('Choose one of the repository’s GitHub Environments, or leave blank to derive the conventional name')
-                        : t('This repository has no GitHub Environments — leave blank')}
-                </small>
-              </label>
-              <label className="editor-label">
-                {t('health check path')}
-                <input
-                  value={deploymentDraft.healthCheckPath ?? ''}
-                  placeholder="/health"
-                  onChange={(event) => updateDeploymentDraft({ healthCheckPath: event.target.value })}
-                />
-                <small>{t('Optional. Must start with / and is probed after a successful deployment.')}</small>
-              </label>
-              <label className="editor-label">
-                {t('rollback workflow')}
-                <input
-                  list="deployment-workflow-options"
-                  value={deploymentDraft.rollbackWorkflowName ?? ''}
-                  placeholder="Rollback production deployment"
-                  onChange={(event) => updateDeploymentDraft({ rollbackWorkflowName: event.target.value })}
-                />
-                <small>{t('Optional. The managed repository must already contain this workflow; Repogy dispatches it.')}</small>
-              </label>
-            </details>
-            <div className="editor-automation">
-              <button type="button" className="drawer-btn primary small" onClick={submitDeployment}>
-                {deploymentEditIndex === null ? t('add gate') : t('save gate')}
-              </button>
-              <button type="button" className="drawer-btn small" onClick={() => { setDeploymentFormOpen(false); setDeploymentDraft(null); setDeploymentEditIndex(null); }}>
-                {t('Cancel')}
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </section>
+      <DeploymentGatesSection
+        options={options}
+        optionsError={optionsError}
+        generalWarnings={generalDeploymentWarnings}
+        deployments={configuredDeployments}
+        targets={deploymentTargets}
+        suggestions={suggestions}
+        formOpen={deploymentFormOpen}
+        editIndex={deploymentEditIndex}
+        draftDeployment={deploymentDraft}
+        rowWarnings={rowDeploymentWarnings}
+        onOpenAdd={openAddDeployment}
+        onOpenEdit={openEditDeployment}
+        onUpdateDraft={updateDeploymentDraft}
+        onSubmit={submitDeployment}
+        onRemove={removeDeploymentAt}
+        onSync={syncDeployments}
+        onApplySuggestion={applySuggestion}
+        onCancelForm={() => { setDeploymentFormOpen(false); setDeploymentDraft(null); setDeploymentEditIndex(null); }}
+      />
 
-      <section className="editor-card">
-        <span className="drawer-label">{t('AI automation credential')}</span>
-        <p className="editor-hint">{ai?.configured ? tp('configured · model {model} · key {mask}', { model: ai.model ?? '—', mask: ai.keyMask ?? '—' }) : t('not configured — required to draft auto-created PR messages')}</p>
-        <div className="editor-recovery editor-grow-row">
-          <label>
-            {t('base URL')}
-            <input
-              value={aiForm.baseUrl}
-              onChange={(event) => setAiForm((current) => ({ ...current, baseUrl: event.target.value }))}
-              placeholder="https://api.openai.com/v1"
-            />
-          </label>
-          <label>
-            {t('model')}
-            <input
-              value={aiForm.model}
-              onChange={(event) => setAiForm((current) => ({ ...current, model: event.target.value }))}
-              placeholder="gpt-4o-mini"
-            />
-          </label>
-          <label className="editor-grow">
-            {t('API key')}
-            <input
-              type="password"
-              value={aiForm.apiKey}
-              onChange={(event) => setAiForm((current) => ({ ...current, apiKey: event.target.value }))}
-              placeholder={ai?.configured ? t('leave empty to keep the saved key') : 'sk-…'}
-            />
-          </label>
-        </div>
-        <div className="editor-automation">
-          <label className="editor-toggle">
-            <input
-              type="checkbox"
-              checked={aiForm.autoGeneratePrMessage}
-              onChange={(event) => setAiForm((current) => ({ ...current, autoGeneratePrMessage: event.target.checked }))}
-            />
-            {t('auto-generate PR message')}
-          </label>
-          <label className="editor-toggle">
-            <input
-              type="checkbox"
-              checked={aiForm.autoConfirmPrCreation}
-              onChange={(event) => setAiForm((current) => ({ ...current, autoConfirmPrCreation: event.target.checked }))}
-            />
-            {t('auto-confirm PR creation')}
-          </label>
-          <button type="button" className="drawer-btn small" disabled={saving} onClick={() => void saveAi()}>
-            {t('save credential')}
-          </button>
-          <button type="button" className="drawer-btn small" disabled={!ai?.configured || saving} onClick={() => void testAi()}>
-            {t('test saved credential')}
-          </button>
-          <button type="button" className="drawer-btn small" onClick={() => setRulesOpen(true)}>
-            {t('manage generation rules')}
-          </button>
-          {ai?.configured ? (
-            <button type="button" className="drawer-btn small" disabled={saving} onClick={() => void removeAi()}>
-              {t('delete credential')}
-            </button>
-          ) : null}
-        </div>
-      </section>
+      <AiCredentialSection
+        ai={ai}
+        aiForm={aiForm}
+        saving={saving}
+        onFieldChange={(patch) => setAiForm((current) => ({ ...current, ...patch }))}
+        onSave={() => void saveAi()}
+        onTest={() => void testAi()}
+        onRemove={() => void removeAi()}
+        onManageRules={() => setRulesOpen(true)}
+      />
 
-      <section className="editor-card">
-        <span className="drawer-label">{t('Recovery policy')}</span>
-        <div className="editor-recovery">
-          <label>
-            {t('max retries')}
-            <input
-              type="number"
-              min={0}
-              max={10}
-              value={draft.recoveryPolicy?.maxRetries ?? 3}
-              onChange={(event) => setDraft((current) => ({
-                ...current,
-                recoveryPolicy: { ...(current.recoveryPolicy ?? { cooldownSeconds: 900 }), maxRetries: Math.max(0, Number(event.target.value) || 0) },
-              }))}
-            />
-          </label>
-          <label>
-            {t('cooldown seconds')}
-            <input
-              type="number"
-              min={0}
-              max={86400}
-              value={draft.recoveryPolicy?.cooldownSeconds ?? 900}
-              onChange={(event) => setDraft((current) => ({
-                ...current,
-                recoveryPolicy: { maxRetries: current.recoveryPolicy?.maxRetries ?? 3, cooldownSeconds: Math.max(0, Number(event.target.value) || 0) },
-              }))}
-            />
-          </label>
-        </div>
-      </section>
+      <RecoveryPolicySection
+        maxRetries={draft.recoveryPolicy?.maxRetries ?? 3}
+        cooldownSeconds={draft.recoveryPolicy?.cooldownSeconds ?? 900}
+        onMaxRetriesChange={(value) => setDraft((current) => ({
+          ...current,
+          recoveryPolicy: { ...(current.recoveryPolicy ?? { cooldownSeconds: 900 }), maxRetries: value },
+        }))}
+        onCooldownSecondsChange={(value) => setDraft((current) => ({
+          ...current,
+          recoveryPolicy: { maxRetries: current.recoveryPolicy?.maxRetries ?? 3, cooldownSeconds: value },
+        }))}
+      />
 
       {rulesOpen ? (
         <GenerationRulesModal onClose={() => setRulesVersion((v) => v + 1)} />
