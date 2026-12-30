@@ -2,6 +2,17 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ZH, auditAction, getLocale, setLocale, t, tp } from './i18n';
+import { mergeEditor } from './i18n/merge-editor';
+import { dashboard } from './i18n/dashboard';
+import { gitActions } from './i18n/git-actions';
+import { refs } from './i18n/refs';
+import { teamCompare } from './i18n/team-compare';
+import { shortcutsSettings } from './i18n/shortcuts-settings';
+import { statusToasts } from './i18n/status-toasts';
+import { shellUi } from './i18n/shell-ui';
+import { flows } from './i18n/flows';
+import { deviceA2a } from './i18n/device-a2a';
+import { ciHealth } from './i18n/ci-health';
 
 beforeEach(() => {
   setLocale('en');
@@ -54,6 +65,20 @@ describe('i18n', () => {
       .filter((key) => /[A-Za-z]/.test(key))
       .filter((key) => !(key in ZH));
     expect(missing).toEqual([]);
+  });
+
+  it('namespace modules merge into ZH with no lost or duplicate keys', () => {
+    const namespaces = [
+      mergeEditor, dashboard, gitActions, refs, teamCompare, shortcutsSettings,
+      statusToasts, shellUi, flows, deviceA2a, ciHealth,
+    ];
+    const merged = Object.assign({}, ...namespaces);
+    // The merged namespace map is byte-for-byte the exported dictionary.
+    expect(merged).toEqual(ZH);
+    // Sum of per-namespace key counts must equal the merged count: any key
+    // appearing in two namespaces would be silently dropped by the spread.
+    const sum = namespaces.reduce((n, ns) => n + Object.keys(ns).length, 0);
+    expect(sum).toBe(Object.keys(ZH).length);
   });
 
   it('labels audit actions in Chinese and passes them through in English', () => {
