@@ -244,7 +244,7 @@ it never reads or writes `~/.repogy`.
 
 As of 0.3.27 (2026-12-27):
 
-- unit/route tests: **1275 tests / 81 files** (includes the migrated pr-helper
+- unit/route tests: **1276 tests / 81 files** (includes the migrated pr-helper
   engine test nets: 434 store invariants in `server/workflows-store.test.ts, server/ci-health.test.mjs`,
   workflow-rows / github-api / ai-credentials suites in `server/`, 143
   automation domain tests plus 13 flow-board semantics tests and 3 editor
@@ -269,6 +269,8 @@ As of 0.3.27 (2026-12-27):
 - 0.3.19 adds 9 live merge-gate/head-guard/check-dedup tests in
   `server/workflows-store.test.ts` and 2 remote-parser tests in
   `server/routes.test.mjs`.
+- PH-05 (frontend structural split, 2026-12-31) adds 1 i18n namespace-merge
+  invariant test in `src/i18n.test.ts`.
 - E2E: **162 passed / 0 failed**
 - build: passes
 - CI: `main` and `dev` both green; workflow runs Linux test and macOS desktop jobs
