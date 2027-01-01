@@ -27,8 +27,30 @@ export function ContextMenu({ x, y, items, title, onSelect, onClose }: ContextMe
   const [pos, setPos] = useState({ left: x, top: y });
 
   useEffect(() => {
+    const menuItems = () =>
+      Array.from(
+        ref.current?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)') ?? [],
+      );
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        onClose();
+        return;
+      }
+      const items = menuItems();
+      const idx = items.findIndex((el) => el === document.activeElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        (idx === -1 ? items[0] : items[(idx + 1) % items.length])?.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        (idx === -1 ? items[items.length - 1] : items[(idx - 1 + items.length) % items.length])?.focus();
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0]?.focus();
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1]?.focus();
+      }
     };
     const onClick = (e: MouseEvent) => {
       // A [data-menu-trigger] element owns this menu: its own click toggles
@@ -57,6 +79,8 @@ export function ContextMenu({ x, y, items, title, onSelect, onClose }: ContextMe
     if (x + rect.width > window.innerWidth - 8) left = window.innerWidth - rect.width - 8;
     if (y + rect.height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - rect.height - 8);
     setPos({ left, top });
+    // Move focus into the menu so keyboard users can arrow-navigate the items.
+    el.querySelector<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)')?.focus();
   }, [x, y]);
 
   return createPortal(
