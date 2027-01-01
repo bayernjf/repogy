@@ -456,7 +456,7 @@ export default function Toolbar() {
               type="button"
               className="icon-btn"
               title={sidebarCollapsed ? t('Show sidebar (⌘B)') : t('Hide sidebar (⌘B)')}
-              aria-label={sidebarCollapsed ? t('Show sidebar (⌘B)') : t('Hide sidebar (⌘B)')}
+              aria-label={t('Sidebar (⌘B)')}
               aria-pressed={!sidebarCollapsed}
               onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
             >
@@ -466,7 +466,7 @@ export default function Toolbar() {
               type="button"
               className="icon-btn"
               title={workPanelCollapsed ? t('Show working tree') : t('Hide working tree')}
-              aria-label={workPanelCollapsed ? t('Show working tree') : t('Hide working tree')}
+              aria-label={t('Working tree')}
               aria-pressed={!workPanelCollapsed}
               onClick={() => setWorkPanelCollapsed(!workPanelCollapsed)}
             >
@@ -476,7 +476,7 @@ export default function Toolbar() {
               type="button"
               className="icon-btn"
               title={detailCollapsed ? t('Show commit detail') : t('Hide commit detail')}
-              aria-label={detailCollapsed ? t('Show commit detail') : t('Hide commit detail')}
+              aria-label={t('Commit detail')}
               aria-pressed={!detailCollapsed}
               onClick={() => setDetailCollapsed(!detailCollapsed)}
             >
