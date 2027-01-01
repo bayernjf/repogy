@@ -144,6 +144,18 @@ describe('Dashboard first paint freshness', () => {
     });
     expect(api.pushRepo).toHaveBeenCalledWith(repo.path, true);
   });
+
+  it('exposes the repo name as a button, not a role=button card with nested buttons', async () => {
+    vi.mocked(api.getRepos).mockImplementation(async () => ({ repos: [repo] }));
+    const c = mount(<Providers><DashboardPage /></Providers>);
+    await act(async () => {
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    });
+    const card = c.querySelector('.dash-card');
+    expect(card).not.toBeNull();
+    expect(card!.getAttribute('role')).toBeNull();
+    expect(c.querySelector('.dash-card-name')?.tagName).toBe('BUTTON');
+  });
 });
 
 describe('ReviewPill honesty', () => {
