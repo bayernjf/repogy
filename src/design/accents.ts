@@ -4,11 +4,11 @@
 import type { Accent } from '../lib/appearance';
 
 export const ACCENT_SWATCH: Record<Accent, { dark: string; light: string; onDark: string; onLight: string }> = {
-  blue: { dark: '#0A84FF', light: '#2D7FF0', onDark: '#ffffff', onLight: '#ffffff' },
-  rose: { dark: '#FF375F', light: '#FF2D55', onDark: '#ffffff', onLight: '#ffffff' },
-  forest: { dark: '#30D158', light: '#28CD41', onDark: '#06250c', onLight: '#06250c' },
-  amber: { dark: '#FFD60A', light: '#FFCC00', onDark: '#3A2A00', onLight: '#3A2A00' },
-  teal: { dark: '#64D2FF', light: '#30B0C7', onDark: '#052F36', onLight: '#052F36' },
-  crimson: { dark: '#FF453A', light: '#FF3B30', onDark: '#ffffff', onLight: '#ffffff' },
-  indigo: { dark: '#5E5CE6', light: '#5856D6', onDark: '#ffffff', onLight: '#ffffff' },
+  blue: { dark: '#148BFF', light: '#2465BE', onDark: '#ffffff', onLight: '#ffffff' },
+  rose: { dark: '#FF4A6E', light: '#C22241', onDark: '#ffffff', onLight: '#ffffff' },
+  forest: { dark: '#30D158', light: '#187927', onDark: '#06250c', onLight: '#ffffff' },
+  amber: { dark: '#FFD60A', light: '#836800', onDark: '#3A2A00', onLight: '#ffffff' },
+  teal: { dark: '#64D2FF', light: '#1F7281', onDark: '#052F36', onLight: '#ffffff' },
+  crimson: { dark: '#FF453A', light: '#BF2C24', onDark: '#ffffff', onLight: '#ffffff' },
+  indigo: { dark: '#807EEB', light: '#5654D2', onDark: '#0B0A1E', onLight: '#ffffff' },
 };

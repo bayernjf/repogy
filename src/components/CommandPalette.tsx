@@ -271,7 +271,7 @@ export default function CommandPalette() {
   }, [repos, activeRepo, setView, selectRepo, refresh, runAction, setLogScope]);
 
   const filtered = useMemo(
-    () => commands.filter((c) => matchesCommand(`${c.label} ${c.search}`, query)),
+    () => commands.filter((c) => matchesCommand(`${c.label} ${c.search} ${t(c.label)}`, query)),
     [commands, query],
   );
 

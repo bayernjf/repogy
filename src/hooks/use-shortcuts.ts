@@ -39,6 +39,21 @@ export function useShortcuts() {
         setView('pr');
         return;
       }
+      if (mod && key === '3' && !modalOpen) {
+        event.preventDefault();
+        setView('dashboard');
+        return;
+      }
+      if (mod && key === '4' && !modalOpen) {
+        event.preventDefault();
+        setView('ci');
+        return;
+      }
+      if (mod && key === '5' && !modalOpen) {
+        event.preventDefault();
+        setView('flows');
+        return;
+      }
       if (mod && key === 'b' && !modalOpen && view === 'git') {
         event.preventDefault();
         setSidebarCollapsed(!sidebarCollapsed);
@@ -49,7 +64,10 @@ export function useShortcuts() {
         document.querySelector<HTMLInputElement>('.graph-search input')?.focus();
         return;
       }
-      if (!mod && !event.altKey && key === 'r' && !isEditable(event.target) && !modalOpen && activeRepo) {
+      // R refreshes the repository, but only from the Git view: on the
+      // Dashboard a stray R would fan a fetch out across every registered
+      // repository, which is a far heavier operation than the key implies.
+      if (!mod && !event.altKey && key === 'r' && !isEditable(event.target) && !modalOpen && activeRepo && view === 'git') {
         event.preventDefault();
         refresh().catch(() => {});
       }

@@ -526,12 +526,7 @@ export default function DashboardPage() {
             return (
               <div
                 key={r.path}
-                role="button"
-                tabIndex={0}
-                aria-pressed={isActive}
                 className={`dash-card${isActive ? ' is-active' : ''}${r.unmerged > 0 ? ' has-conflict' : ''}`}
-                onClick={() => selectRepo(r.path)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRepo(r.path); } }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setMenu({ x: e.clientX, y: e.clientY, repo: r });
@@ -548,7 +543,14 @@ export default function DashboardPage() {
                   >
                     <IconPin width={13} height={13} />
                   </button>
-                  <span className="dash-card-name">{r.name}</span>
+                  <button
+                    type="button"
+                    className="dash-card-name"
+                    aria-current={isActive ? 'true' : undefined}
+                    onClick={() => selectRepo(r.path)}
+                  >
+                    {r.name}
+                  </button>
                   {isActive && <span className="repo-panel-active">{t('active')}</span>}
                   {prs !== null && prs !== undefined && prs > 0 && (
                     <span className="dash-pill pr">PR {prs}</span>
@@ -606,12 +608,7 @@ export default function DashboardPage() {
             return (
               <div
                 key={r.path}
-                role="button"
-                tabIndex={0}
-                aria-pressed={isActive}
                 className={`dash-row${isActive ? ' is-active' : ''}${r.unmerged > 0 ? ' has-conflict' : ''}`}
-                onClick={() => selectRepo(r.path)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRepo(r.path); } }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   setMenu({ x: e.clientX, y: e.clientY, repo: r });
@@ -627,7 +624,14 @@ export default function DashboardPage() {
                   >
                     <IconPin width={12} height={12} />
                   </button>
-                  <span className="dash-row-name">{r.name}</span>
+                  <button
+                    type="button"
+                    className="dash-row-name"
+                    aria-current={isActive ? 'true' : undefined}
+                    onClick={() => selectRepo(r.path)}
+                  >
+                    {r.name}
+                  </button>
                   {isActive && <span className="repo-panel-active">{t('active')}</span>}
                 </span>
                 <span className="dash-row-path">{ownerLabel(r)}</span>

@@ -60,6 +60,8 @@ export const ciHealth: Record<string, string> = {
   'Show working tree': '展开工作区',
   'Hide commit detail': '收起提交详情',
   'Show commit detail': '展开提交详情',
+  'Sidebar (⌘B)': '侧边栏 (⌘B)',
+  'Commit detail': '提交详情',
   'Impact': '影响范围',
   'Recovery path': '恢复路径',
   'Force push': '强制推送',

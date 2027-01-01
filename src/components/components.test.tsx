@@ -321,16 +321,16 @@ describe('Toolbar', () => {
     expect(html).toContain('aria-label="Settings"');
     expect(html).toContain('aria-label="More"');
     // The reference sidebar only exists in the Git view.
-    expect(html).toContain('aria-label="Hide sidebar (⌘B)"');
-    expect(html).toContain('aria-label="Hide working tree"');
-    expect(html).toContain('aria-label="Hide commit detail"');
+    expect(html).toContain('aria-label="Sidebar (⌘B)"');
+    expect(html).toContain('aria-label="Working tree"');
+    expect(html).toContain('aria-label="Commit detail"');
     const collapsed = withApp(<Toolbar />, {
       activeRepo: '/tmp/example',
       workPanelCollapsed: true,
       detailCollapsed: true,
     });
-    expect(collapsed).toContain('aria-label="Show working tree"');
-    expect(collapsed).toContain('aria-label="Show commit detail"');
+    expect(collapsed).toContain('aria-label="Working tree"');
+    expect(collapsed).toContain('aria-label="Commit detail"');
     expect(withApp(<Toolbar />, { activeRepo: '/tmp/example', view: 'dashboard' })).not.toContain('Hide sidebar');
     expect(withApp(<Toolbar />, { activeRepo: '/tmp/example', view: 'flows' })).not.toContain('Hide sidebar');
     expect(withApp(<Toolbar />, { activeRepo: '/tmp/example', view: 'dashboard' })).not.toContain('Hide working tree');
