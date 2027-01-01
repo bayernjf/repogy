@@ -279,6 +279,7 @@ export function GraphToolbar({
         <button
           type="button"
           className={logScope === 'all' ? 'active' : ''}
+          aria-pressed={logScope === 'all'}
           onClick={() => onScopeChange('all')}
         >
           {t("All branches")}
@@ -286,6 +287,7 @@ export function GraphToolbar({
         <button
           type="button"
           className={logScope === 'current' ? 'active' : ''}
+          aria-pressed={logScope === 'current'}
           onClick={() => onScopeChange('current')}
         >
           {t("Current branch")}
