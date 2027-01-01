@@ -13,7 +13,7 @@ import {
 } from '../api';
 import { useActiveRepo, usePreferences, useRepoHistory, useRepoRegistry, useRunAction } from '../app-state/hooks';
 import { matchesCommand } from '../lib/fuzzy';
-import { t, tp } from '../i18n';
+import { t, tp, ZH } from '../i18n';
 import {
   IconAudit,
   IconBranch,
@@ -271,7 +271,7 @@ export default function CommandPalette() {
   }, [repos, activeRepo, setView, selectRepo, refresh, runAction, setLogScope]);
 
   const filtered = useMemo(
-    () => commands.filter((c) => matchesCommand(`${c.label} ${c.search} ${t(c.label)}`, query)),
+    () => commands.filter((c) => matchesCommand(`${c.label} ${c.search} ${ZH[c.label] ?? ''}`, query)),
     [commands, query],
   );
 
